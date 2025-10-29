@@ -13,7 +13,7 @@ class Var:
     BOT_TOKEN = getenv("BOT_TOKEN")
     DB_URI = getenv("DB_URI", "mongodb+srv://sn117020:g3tULq1KLqxgzfgd@cluster0.ju3tzdx.mongodb.net/?retryWrites=true&w=majority&appName=DekuFuryBot")
     DB_NAME = getenv("DB_NAME", "Deku_Fury_Bot")
-    ANIME_SUPPORT = getenv("BAN_SUPPORT", "https://t.me/+jbPbEpUPcnZkNWVl")
+    BAN_SUPPORT = getenv("BAN_SUPPORT", "https://t.me/+jbPbEpUPcnZkNWVl")
     FSUB_LINK_EXPIRY = int(getenv("FSUB_LINK_EXPIRY", "120"))
     CHANNEL_ID = int(getenv("CHANNEL_ID", "0"))
     MHCHANNEL_URL = getenv("MHCHANNEL_URL", "https://t.me/Animeworld_zone")
