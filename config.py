@@ -16,7 +16,7 @@ class Var:
     BAN_SUPPORT = getenv("BAN_SUPPORT", "https://t.me/+jbPbEpUPcnZkNWVl")
     FSUB_LINK_EXPIRY = int(getenv("FSUB_LINK_EXPIRY", "120"))
     CHANNEL_ID = int(getenv("CHANNEL_ID", "0"))
-    MHCHANNEL_URL = getenv("MHCHANNEL_URL", "https://t.me/Animeworld_zone")
+    MHCHANNEL_URL = getenv("MHCHANNEL_URL", "https://t.me/Anime_Fury")
     ANIME = getenv("ANIME", "Is It Wr2131ong to Try to Pi123ck Up Girls in a Dungeon?")
     CUSTOM_BANNER = getenv("CUSTOM_BANNER", "https://envs.sh/im5.jpg")
 
