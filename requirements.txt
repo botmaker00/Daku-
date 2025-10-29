@@ -23,7 +23,7 @@ pyromod==1.5
 python-dotenv
 tgcrypto
 html-telegraph-poster
-uvloop
+uvloop==0.21.0
 torrentp
 ffmpeg
 asyncio
