@@ -16,7 +16,18 @@ from config import Var, LOGS
 from bot.core.auto_animes import fetch_animes
 from bot.core.func_utils import clean_up, new_task, editMessage
 from bot.plugins.up_posts import upcoming_animes
+from pyrogram import utils
 
+def get_peer_type_new(peer_id: int) -> str:
+    peer_id_str = str(peer_id)
+    if not peer_id_str.startswith("-"):
+        return "user"
+    elif peer_id_str.startswith("-100"):
+        return "channel"
+    else:
+        return "chat"
+
+utils.get_peer_type = get_peer_type_new
 # Set bot.rep for use in the application
 bot.rep = rep
 
