@@ -209,44 +209,57 @@ class Database:
             await rep.report(f"Error in save_anime for ani_id={ani_id}: {e}", "error", log=True)
             raise
 
-    async def set_anime_channel(self, ani_id: int, channel_id: int):
-        """Set the channel ID for an anime."""
+# ── ANIME → CHANNEL + CUSTOM POSTER MAPPING ───────────────────────────────
+    async def set_anime_channel(self, ani_id: int, channel_id: int, custom_poster: str = None):
+        """
+        Set channel + optional custom poster for anime
+        """
         try:
+            update_data = {'channel_id': channel_id}
+            if custom_poster is not None:
+                update_data['custom_poster'] = custom_poster
             await self.anime_channels.update_one(
                 {'ani_id': ani_id},
-                {'$set': {'channel_id': channel_id}},
+                {'$set': update_data},
                 upsert=True
             )
-            await rep.report(f"Set anime channel: ani_id={ani_id}, channel_id={channel_id}", "info", log=True)
+            await rep.report(f"Anime mapped: {ani_id} → {channel_id} | Poster: {bool(custom_poster)}", "info", log=True)
         except Exception as e:
-            await rep.report(f"Failed to set anime channel for ani_id={ani_id}: {e}", "error", log=True)
-            raise
+            await rep.report(f"set_anime_channel error: {e}", "error", log=True)
 
     async def get_anime_channel(self, ani_id: int) -> int | None:
-        """Get the channel ID for an anime."""
         try:
             doc = await self.anime_channels.find_one({'ani_id': ani_id})
-            if doc:
-                return doc['channel_id']
-            await rep.report(f"No channel found for ani_id={ani_id}", "info", log=True)
-            return None
+            return doc['channel_id'] if doc else None
         except Exception as e:
-            await rep.report(f"Failed to get anime channel for ani_id={ani_id}: {e}", "error", log=True)
+            await rep.report(f"get_anime_channel error: {e}", "error", log=True)
+            return None
+
+    async def get_custom_poster(self, ani_id: int) -> str | None:
+        """Get custom poster path for anime"""
+        try:
+            doc = await self.anime_channels.find_one({'ani_id': ani_id})
+            return doc.get('custom_poster') if doc else None
+        except Exception as e:
+            await rep.report(f"get_custom_poster error: {e}", "error", log=True)
             return None
 
     async def get_all_anime_channels(self) -> list:
-        """Get all anime-to-channel mappings."""
         try:
             docs = await self.anime_channels.find().to_list(length=None)
-            mappings = [{"ani_id": doc["ani_id"], "channel_id": doc["channel_id"]} for doc in docs]
-            await rep.report(f"Retrieved {len(mappings)} anime channel mappings", "info", log=True)
-            return mappings
+            return [
+                {
+                    "ani_id": d["ani_id"],
+                    "channel_id": d["channel_id"],
+                    "custom_poster": d.get("custom_poster")
+                } for d in docs
+            ]
         except Exception as e:
-            await rep.report(f"Failed to get all anime channels: {e}", "error", log=True)
+            await rep.report(f"get_all_anime_channels error: {e}", "error", log=True)
             return []
 
+    # ── STICKER ───────────────────────────────────────────────────────────────
     async def set_sticker(self, sticker_id: str):
-        """Set the sticker ID."""
         try:
             await self.settings.update_one(
                 {'key': 'sticker_id'},
@@ -255,21 +268,16 @@ class Database:
             )
             await rep.report(f"Sticker set: {sticker_id}", "info", log=True)
         except Exception as e:
-            await rep.report(f"Failed to set sticker: {e}", "error", log=True)
-            raise
+            await rep.report(f"set_sticker error: {e}", "error", log=True)
 
     async def get_sticker(self) -> str | None:
-        """Get the sticker ID."""
         try:
             doc = await self.settings.find_one({'key': 'sticker_id'})
-            if doc:
-                return doc['value']
-            await rep.report("No sticker ID found", "info", log=True)
-            return None
+            return doc['value'] if doc else None
         except Exception as e:
-            await rep.report(f"Failed to get sticker: {e}", "error", log=True)
+            await rep.report(f"get_sticker error: {e}", "error", log=True)
             return None
-
+            
     async def reboot(self):
         """Drop the anime collection (use with caution)."""
         try:
