@@ -100,35 +100,41 @@ async def set_channel(client, message: Message):
 
         custom_poster_path = None
         if message.reply_to_message and message.reply_to_message.photo:
-            photo = message.reply_to_message.photo[-1]  # highest res
+            photo = message.reply_to_message.photo
+
+            # Handle both list and single PhotoSize
+            if isinstance(photo, list):
+                photo = photo[-1]  # highest resolution
+            # Now photo is a single PhotoSize object
+
             custom_poster_path = f"{poster_dir}/{photo.file_unique_id}.jpg"
 
-            # ---- PROGRESS MESSAGE ----
-            dl_msg = await message.reply_text("Downloading poster...")
-
-            try:
-                # Download with timeout
-                file_path = await asyncio.wait_for(
-                    bot.download_media(
-                        message.reply_to_message,
-                        file_name=custom_poster_path
-                    ),
-                    timeout=60  # 60 seconds max
-                )
-                await dl_msg.edit_text("Poster downloaded successfully!")
-                await rep.report(f"Poster saved: {file_path}", "info", log=True)
-
-            except asyncio.TimeoutError:
-                await dl_msg.edit_text("Poster download timed out!")
-                await rep.report("Poster download timeout", "error", log=True)
-                return
-            except Exception as e:
-                await dl_msg.edit_text(f"Download failed: {e}")
-                await rep.report(f"Poster download error: {e}", "error", log=True)
-                return
-
-            await asleep(1)
-            await dl_msg.delete()
+            # Skip if already exists
+            if ospath.exists(custom_poster_path):
+                await rep.report(f"Poster already exists: {custom_poster_path}", "info", log=True)
+            else:
+                dl_msg = await message.reply_text("Downloading poster...")
+                try:
+                    await asyncio.wait_for(
+                        bot.download_media(
+                            message.reply_to_message,
+                            file_name=custom_poster_path
+                        ),
+                        timeout=60
+                    )
+                    await dl_msg.edit_text("Poster downloaded!")
+                    await rep.report(f"Poster saved: {custom_poster_path}", "info", log=True)
+                except asyncio.TimeoutError:
+                    await dl_msg.edit_text("Download timed out!")
+                    await rep.report("Poster download timeout", "error", log=True)
+                    return
+                except Exception as e:
+                    await dl_msg.edit_text(f"Download failed: {e}")
+                    await rep.report(f"Poster download error: {e}", "error", log=True)
+                    return
+                finally:
+                    await asleep(1)
+                    await dl_msg.delete()
 
         # ---- Anilist lookup ----
         ani_info = TextEditor(anime_name)
@@ -157,7 +163,8 @@ async def set_channel(client, message: Message):
 
     except Exception as e:
         await message.reply_text(f"Error: {str(e)}")
-        await rep.report(f"/setchannel error: {format_exc()}", "error", log=True) 
+        await rep.report(f"/setchannel error: {format_exc()}", "error", log=True)
+        
 
 # ── /removeposter ─────────────────────────────────────────────────────────────
 @bot.on_message(filters.command("removeposter") & filters.user(Var.ADMINS))
