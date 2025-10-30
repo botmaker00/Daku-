@@ -22,7 +22,6 @@ CAPTION_FORMAT = """
 ╰━━━━━━━━━━━━━━━━━━━━━━━
 <b>〄 Powered By: @Anime_Fury</b> """
 
-
 GENRES_EMOJI = {
     "Action": "👊", "Adventure": choice(['🪂', '🧗‍♀️', '🗺️']), "Comedy": "🤣",
     "Drama": "🎭", "Ecchi": choice(['💋', '🥵']), "Fantasy": choice(['🧞', '🧙‍♂️', '🐉', '🌗']),
@@ -303,6 +302,7 @@ class TextEditor:
         titles = self.adata.get("title", {})
         
         return CAPTION_FORMAT.format(
+            cred=Var.BRAND_UNAME,
             title=titles.get('english') or titles.get('romaji') or titles.get('native') or "N/A",
             form=self.adata.get("format") or "N/A",
             genres=", ".join(f"{GENRES_EMOJI[x]} #{x.replace(' ', '_').replace('-', '_')}" for x in (self.adata.get('genres') or [])),
@@ -314,5 +314,4 @@ class TextEditor:
             anime_season=str(ani_s[-1]) if (ani_s := self.pdata.get('anime_season', '01')) and isinstance(ani_s, list) else str(ani_s),
             plot=(desc if (desc := self.adata.get("description") or "N/A") and len(desc) < 200 else desc[:200] + "...") if self.adata.get("description") else "N/A",
             ep_no=self.pdata.get("episode_number") or "N/A",
-            cred=Var.BRAND_UNAME,
         )
