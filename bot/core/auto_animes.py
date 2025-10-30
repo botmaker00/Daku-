@@ -264,176 +264,185 @@ async def fetch_animes():
 
 
 # ── CORE PROCESSING (with custom poster priority) ─────────────────────────────
-async def get_animes(name: str, torrent: str, force: bool = False):
+async def get_animes(name, torrent, force=False):
     try:
         ani_info = TextEditor(name)
         await ani_info.load_anilist()
-        ani_id = ani_info.adata.get('id')
-        ep_no = ani_info.pdata.get("episode_number")
+        ani_id, ep_no = ani_info.adata.get('id'), ani_info.pdata.get("episode_number")
         if not ani_id or not ep_no:
+            await rep.report(f"Invalid anime data for {name}: ID or episode number missing", "error", log=True)
             return
-
-        # ---- ongoing / already done guard ----
         if ani_id not in ani_cache['ongoing']:
             ani_cache['ongoing'].add(ani_id)
         elif not force:
             return
-
-        # ---- quality already uploaded? ----
         ani_data = await db.get_anime(ani_id)
         qual_data = ani_data.get(ep_no) if ani_data else None
-        if not (force or not ani_data or not qual_data or
-                not all(qual_data.get(q) for q in Var.QUALS)):
-            await rep.report(f"{name} already processed", "info", log=True)
-            return
-
-        if "[Batch]" in name:
-            await rep.report(f"Batch skipped: {name}", "warning", log=True)
-            return
-
-        await rep.report(f"New torrent: {name}", "info", log=True)
-
-        # ── POSTER PRIORITY ───────────────────────────────────────
-        photo_url = None
-        custom = await db.get_custom_poster(ani_id)
-        if custom and ospath.exists(custom):
-            photo_url = custom
-            await rep.report(f"Using custom poster: {custom}", "info", log=True)
-        elif Var.ANIME in name and Var.CUSTOM_BANNER and ospath.exists(Var.CUSTOM_BANNER):
-            photo_url = Var.CUSTOM_BANNER
-        else:
-            photo_url = await ani_info.get_poster()
-
-        # ── CAPTION & CHANNELS ───────────────────────────────────
-        specific_channel_id = await db.get_anime_channel(ani_id)
-        main_caption = await ani_info.get_caption()
-
-        # ---- main channel post ----
-        if photo_url and ospath.exists(photo_url):
-            with open(photo_url, 'rb') as f:
-                main_post_msg = await bot.send_photo(Var.MAIN_CHANNEL, photo=f, caption=main_caption)
-        else:
-            main_post_msg = await bot.send_photo(
-                Var.MAIN_CHANNEL,
-                photo=photo_url or "https://envs.sh/YsH.jpg",
-                caption=main_caption
-            )
-
-        # ---- specific channel post (if mapped) ----
-        specific_post_msg = None
-        if specific_channel_id:
-            try:
-                if photo_url and ospath.exists(photo_url):
-                    with open(photo_url, 'rb') as f:
+        if force or not ani_data or not qual_data or not all(qual_data.get(qual) for qual in Var.QUALS):
+            if "[Batch]" in name:
+                await rep.report(f"Torrent Skipped!\n\n{name}", "warning", log=True)
+                return
+            await rep.report(f"New Anime Torrent Found!\n\n{name}", "info", log=True)
+            anime_name = name
+            photo_url = None
+            if Var.ANIME in anime_name:
+                photo_url = Var.CUSTOM_BANNER
+            else:
+                photo_url = await ani_info.get_poster()
+            
+            specific_channel_id = await db.get_anime_channel(ani_id)
+            main_caption = await ani_info.get_caption()
+            
+            # Send to main channel
+            if photo_url and ospath.exists(photo_url):
+                with open(photo_url, 'rb') as photo_file:
+                    main_post_msg = await bot.send_photo(
+                        Var.MAIN_CHANNEL,
+                        photo=photo_file,
+                        caption=main_caption
+                    )
+            else:
+                main_post_msg = await bot.send_photo(
+                    Var.MAIN_CHANNEL,
+                    photo=photo_url or "https://envs.sh/YsH.jpg",
+                    caption=main_caption
+                )
+            
+            # Send to specific channel if mapped
+            specific_post_msg = None
+            if specific_channel_id:
+                try:
+                    if photo_url and ospath.exists(photo_url):
+                        with open(photo_url, 'rb') as photo_file:
+                            specific_post_msg = await bot.send_photo(
+                                specific_channel_id,
+                                photo=photo_file,
+                                caption=main_caption
+                            )
+                    else:
                         specific_post_msg = await bot.send_photo(
-                            specific_channel_id, photo=f, caption=main_caption)
-                else:
-                    specific_post_msg = await bot.send_photo(
-                        specific_channel_id,
-                        photo=photo_url or "https://envs.sh/YsH.jpg",
-                        caption=main_caption)
-            except Exception as e:
-                await rep.report(f"Specific channel post failed: {e}", "error", log=True)
-
-        # ── DOWNLOAD ───────────────────────────────────────────────
-        await asleep(1.5)
-        stat_msg = await sendMessage(Var.MAIN_CHANNEL,
-            f"<b>{name}</b>\n\n<i>Downloading…</i>")
-
-        dl_path = await TorDownloader("./downloads").download(torrent, name)
-        if not dl_path or not ospath.exists(dl_path):
-            await stat_msg.delete()
-            return
-
-        # ── ENCODING QUEUE ─────────────────────────────────────────
-        post_id = main_post_msg.id
-        ffEvent = Event()
-        ff_queued[post_id] = ffEvent
-        if ffLock.locked():
-            await editMessage(stat_msg,
-                f"<b>{name}</b>\n\n<i>Queued for encoding…</i>")
-        await ffQueue.put(post_id)
-        await ffEvent.wait()
-        await ffLock.acquire()
-
-        main_btns = []
-        specific_btns = []
-
-        # ---- add join + watch buttons (if specific channel) ----
-        if specific_channel_id:
-            try:
-                invite = await bot.export_chat_invite_link(specific_channel_id)
-                main_btns.append([
-                    InlineKeyboardButton("JOIN CHANNEL", url=invite),
-                    InlineKeyboardButton("WATCH ANIME",
-                        url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id}")
-                ])
-                await editMessage(main_post_msg, main_post_msg.caption.html,
-                                 InlineKeyboardMarkup(main_btns))
-            except Exception as e:
-                await rep.report(f"Invite link error: {e}", "warning", log=True)
-
-        # ── ENCODE + UPLOAD EACH QUALITY ───────────────────────────
-        for qual in Var.QUALS:
-            filename = await ani_info.get_upname(qual)
-            await editMessage(stat_msg,
-                f"<b>{name}</b>\n\n<i>Encoding {qual}…</i>")
+                            specific_channel_id,
+                            photo=photo_url or "https://envs.sh/YsH.jpg",
+                            caption=main_caption
+                        )
+                except Exception as e:
+                    await rep.report(f"Failed to send to specific channel {specific_channel_id} for {name}: {str(e)}", "error", log=True)
+            
             await asleep(1.5)
-
-            out_path = await FFEncoder(stat_msg, dl_path, filename, qual).start_encode()
-            if not out_path:
-                ffLock.release()
+            stat_msg = await sendMessage(Var.MAIN_CHANNEL, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Dᴏᴡɴʟᴏᴀᴅɪɴɢ....</i></blockquote>")
+            dl = await TorDownloader("./downloads").download(torrent, name)
+            if not dl or not ospath.exists(dl):
+                await rep.report(f"File Download Incomplete, Try Again", "error", log=True)
                 await stat_msg.delete()
                 return
-
-            await editMessage(stat_msg,
-                f"<b>{filename}</b>\n\n<i>Uploading…</i>")
-            await asleep(1.5)
-
-            msg = await TgUploader(stat_msg).upload(out_path, qual)
-            msg_id = msg.id
-            link = f"https://t.me/{(await bot.get_me()).username}?start={await encode('get-'+str(msg_id * abs(Var.FILE_STORE)))}"
-
-            # ---- buttons per quality ----
+            
+            post_id = main_post_msg.id
+            ffEvent = Event()
+            ff_queued[post_id] = ffEvent
+            if ffLock.locked():
+                await editMessage(stat_msg, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Qᴜᴇᴜᴇᴅ ᴛᴏ Eɴᴄᴏᴅᴇ...</i></blockquote>")
+                await rep.report("Aᴅᴅᴇᴅ Tᴀsᴋ ᴛᴏ Qᴜᴇᴜᴇ...", "info", log=True)
+            await ffQueue.put(post_id)
+            await ffEvent.wait()
+            await ffLock.acquire()
+            
+            main_btns = []
+            specific_btns = []
+            
+            # Initialize main channel buttons with Join Channel and Watch if specific channel exists
             if specific_channel_id:
-                if specific_btns and len(specific_btns[-1]) == 1:
-                    specific_btns[-1].insert(1,
-                        InlineKeyboardButton(btn_formatter[qual], url=link))
+                try:
+                    channel_invite = await bot.export_chat_invite_link(specific_channel_id)
+                    main_btns.append([
+                        InlineKeyboardButton("• ᴊᴏɪɴ ᴄʜᴀɴɴᴇʟ •", url=channel_invite),
+                        InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id if specific_post_msg else 0}")
+                    ])
+                    await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
+                except Exception as e:
+                    await rep.report(f"Failed to get invite link for channel {specific_channel_id}: {str(e)}", "warning", log=True)
+            
+            # === ENCODING & UPLOAD LOOP WITH 3 BUTTONS PER ROW ===
+            for qual in Var.QUALS:
+                filename = await ani_info.get_upname(qual)
+                await editMessage(stat_msg, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Rᴇᴀᴅʏ ᴛᴏ Eɴᴄᴏᴅᴇ...</i></blockquote>")
+                await asleep(1.5)
+                await rep.report("Sᴛᴀʀᴛɪɴɢ Eɴᴄᴏᴅᴇ...", "info", log=True)
+                
+                try:
+                    out_path = await FFEncoder(stat_msg, dl, filename, qual).start_encode()
+                except Exception as e:
+                    await rep.report(f"Error: {e}, Cancelled, Retry Again !", "error", log=True)
+                    await stat_msg.delete()
+                    ffLock.release()
+                    return
+                
+                await rep.report("Sᴜᴄᴄᴇsғᴜʟʟʏ Cᴏᴍᴘʀᴇssᴇᴅ Nᴏᴡ Gᴏɪɴɢ Tᴏ Uᴘʟᴏᴀᴅ...", "info", log=True)
+                await editMessage(stat_msg, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{filename}</i></b></blockquote>\n\n<blockquote><i>Rᴇᴀᴅʏ ᴛᴏ Uᴘʟᴏᴀᴅ...</i></blockquote>")
+                await asleep(1.5)
+                
+                try:
+                    msg = await TgUploader(stat_msg).upload(out_path, qual)
+                except Exception as e:
+                    await rep.report(f"Error: {e}, Cancelled, Retry Again !", "error", log=True)
+                    await stat_msg.delete()
+                    ffLock.release()
+                    return
+                
+                await rep.report("Sᴜᴄᴄᴇssғᴜʟʟʏ Uᴘʟᴏᴀᴅᴇᴅ Fɪʟᴇ ɪɴᴛᴏ Cʜᴀɴɴᴇʟ...", "info", log=True)
+                msg_id = msg.id
+                link = f"https://telegram.me/{(await bot.get_me()).username}?start={await encode('get-'+str(msg_id * abs(Var.FILE_STORE)))}"
+                
+                # === ADD BUTTON: 3 PER ROW ===
+                qual_btn = InlineKeyboardButton(f"{btn_formatter[qual]}", url=link)
+
+                if specific_channel_id:
+                    # Add to specific channel buttons
+                    if not specific_btns or len(specific_btns[-1]) == 3:
+                        specific_btns.append([qual_btn])
+                    else:
+                        specific_btns[-1].append(qual_btn)
+                    
+                    # Update specific channel post
+                    if specific_post_msg:
+                        await editMessage(specific_post_msg, specific_post_msg.caption.html if specific_post_msg.caption else "", InlineKeyboardMarkup(specific_btns))
+                        # Update main channel "Watch Anime" button
+                        main_btns[0][1] = InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id}")
+                        await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
                 else:
-                    specific_btns.append([InlineKeyboardButton(btn_formatter[qual], url=link)])
-                if specific_post_msg:
-                    await editMessage(specific_post_msg,
-                        specific_post_msg.caption.html,
-                        InlineKeyboardMarkup(specific_btns))
-            else:
-                if main_btns and len(main_btns[-1]) == 1:
-                    main_btns[-1].insert(1,
-                        InlineKeyboardButton(btn_formatter[qual], url=link))
-                else:
-                    main_btns.append([InlineKeyboardButton(btn_formatter[qual], url=link)])
-                await editMessage(main_post_msg,
-                    main_post_msg.caption.html,
-                    InlineKeyboardMarkup(main_btns))
-
-            await db.save_anime(ani_id, ep_no, qual, post_id)
-
-        # ── FINAL STICKER ───────────────────────────────────────
-        sticker = await db.get_sticker()
-        if sticker:
-            await bot.send_sticker(Var.MAIN_CHANNEL, sticker=sticker)
-            if specific_channel_id and specific_post_msg:
-                await bot.send_sticker(specific_channel_id, sticker=sticker)
-
-        # ── CLEANUP ─────────────────────────────────────────────
-        ffLock.release()
-        await stat_msg.delete()
-        await aioremove(dl_path)
-
-    except Exception as e:
-        await rep.report(f"get_animes error: {format_exc()}", "error", log=True)
+                    # Add to main channel buttons
+                    if not main_btns or len(main_btns[-1]) == 3:
+                        main_btns.append([qual_btn])
+                    else:
+                        main_btns[-1].append(qual_btn)
+                    
+                    # Update main channel post
+                    await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
+                
+                await db.save_anime(ani_id, ep_no, qual, post_id)
+            
+            # === FINAL CLEANUP ===
+            sticker_id = await db.get_sticker()
+            if sticker_id:
+                try:
+                    await bot.send_sticker(Var.MAIN_CHANNEL, sticker=sticker_id)
+                    await rep.report(f"Sticker {sticker_id} sent to main channel for {name}", "info", log=True)
+                    if specific_channel_id and specific_post_msg:
+                        await bot.send_sticker(specific_channel_id, sticker=sticker_id)
+                        await rep.report(f"Sticker {sticker_id} sent to specific channel {specific_channel_id} for {name}", "info", log=True)
+                except Exception as e:
+                    await rep.report(f"Failed to send sticker {sticker_id}: {str(e)}", "error", log=True)
+            
+            ffLock.release()
+            await stat_msg.delete()
+            await aioremove(dl)
+        else:
+            await rep.report(f"Anime {name} already processed or completed", "info", log=True)
+    except Exception as error:
+        await rep.report(f"Error in get_animes for {name}: {format_exc()}", "error", log=True)
     finally:
         if ani_id:
             ani_cache['completed'].add(ani_id)
+            
 
 
 # ── EXTRA UTILS (backup copy) ─────────────────────────────────────────────────
