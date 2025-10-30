@@ -78,54 +78,86 @@ async def remove_rss(client, message: Message):
 # ── /setchannel  (with optional custom poster) ─────────────────────────────────
 @bot.on_message(filters.command("setchannel") & filters.user(Var.ADMINS))
 async def set_channel(client, message: Message):
-    if len(message.command) < 3:
-        await message.reply_text(
-            "<u>Usage</u>:\n"
-            "<blockquote expandable>/setchannel &lt;anime_name&gt; &lt;channel_id&gt;\n"
-            "Reply with an image to set a custom poster.</blockquote>"
-        )
-        return
-
-    anime_name = " ".join(message.command[1:-1])
     try:
-        channel_id = int(message.command[-1])
-    except ValueError:
-        await message.reply_text("Invalid channel ID – must be numeric.")
-        return
+        if len(message.command) < 3:
+            await message.reply_text(
+                "<u>Usage</u>:\n"
+                "<blockquote expandable>/setchannel &lt;anime_name&gt; &lt;channel_id&gt;\n"
+                "Reply with an image to set a custom poster.</blockquote>"
+            )
+            return
 
-    # ---- download custom poster if replied with photo ----
-    custom_poster_path = None
-    if message.reply_to_message and message.reply_to_message.photo:
-        photo = message.reply_to_message.photo[-1]          # highest resolution
-        custom_poster_path = f"./downloads/posters/{photo.file_unique_id}.jpg"
-        await bot.download_media(message.reply_to_message, file_name=custom_poster_path)
-        await rep.report(f"Custom poster saved: {custom_poster_path}", "info", log=True)
+        anime_name = " ".join(message.command[1:-1])
+        try:
+            channel_id = int(message.command[-1])
+        except ValueError:
+            await message.reply_text("Invalid channel ID – must be numeric.")
+            return
 
-    # ---- Anilist lookup ----
-    ani_info = TextEditor(anime_name)
-    await ani_info.load_anilist()
-    ani_id = ani_info.adata.get('id')
-    if not ani_id:
-        await message.reply_text(f"Anime not found: `{anime_name}`")
-        await rep.report(f"Anime not found: {anime_name}", "error", log=True)
-        return
+        # Ensure poster directory
+        poster_dir = "./downloads/posters"
+        os.makedirs(poster_dir, exist_ok=True)
 
-    # ---- save mapping + poster ----
-    await db.set_anime_channel(ani_id, channel_id, custom_poster_path)
+        custom_poster_path = None
+        if message.reply_to_message and message.reply_to_message.photo:
+            photo = message.reply_to_message.photo[-1]  # highest res
+            custom_poster_path = f"{poster_dir}/{photo.file_unique_id}.jpg"
 
-    poster_txt = "Set" if custom_poster_path else "Not set"
-    await message.reply_text(
-        f"<b>Mapping Saved</b>\n\n"
-        f"<b>Anime</b>: <i>{anime_name}</i>\n"
-        f"<b>ID</b>: <code>{ani_id}</code>\n"
-        f"<b>Channel</b>: <code>{channel_id}</code>\n"
-        f"<b>Custom Poster</b>: <i>{poster_txt}</i>"
-    )
-    await rep.report(
-        f"Mapped {anime_name} ({ani_id}) → {channel_id} | Poster: {custom_poster_path}",
-        "info", log=True
-    )
+            # ---- PROGRESS MESSAGE ----
+            dl_msg = await message.reply_text("Downloading poster...")
 
+            try:
+                # Download with timeout
+                file_path = await asyncio.wait_for(
+                    bot.download_media(
+                        message.reply_to_message,
+                        file_name=custom_poster_path
+                    ),
+                    timeout=60  # 60 seconds max
+                )
+                await dl_msg.edit_text("Poster downloaded successfully!")
+                await rep.report(f"Poster saved: {file_path}", "info", log=True)
+
+            except asyncio.TimeoutError:
+                await dl_msg.edit_text("Poster download timed out!")
+                await rep.report("Poster download timeout", "error", log=True)
+                return
+            except Exception as e:
+                await dl_msg.edit_text(f"Download failed: {e}")
+                await rep.report(f"Poster download error: {e}", "error", log=True)
+                return
+
+            await asleep(1)
+            await dl_msg.delete()
+
+        # ---- Anilist lookup ----
+        ani_info = TextEditor(anime_name)
+        await ani_info.load_anilist()
+        ani_id = ani_info.adata.get('id')
+        if not ani_id:
+            await message.reply_text(f"Anime not found: `{anime_name}`\nTry exact title from Anilist.")
+            await rep.report(f"Anime not found: {anime_name}", "error", log=True)
+            return
+
+        # ---- Save mapping ----
+        await db.set_anime_channel(ani_id, channel_id, custom_poster_path)
+
+        poster_status = f"Set: `{custom_poster_path}`" if custom_poster_path else "Not set"
+        await message.reply_text(
+            f"<b>Mapping Saved</b>\n\n"
+            f"<b>Anime</b>: <i>{anime_name}</i>\n"
+            f"<b>ID</b>: <code>{ani_id}</code>\n"
+            f"<b>Channel</b>: <code>{channel_id}</code>\n"
+            f"<b>Custom Poster</b>: <i>{poster_status}</i>"
+        )
+        await rep.report(
+            f"Mapped {anime_name} ({ani_id}) → {channel_id} | Poster: {custom_poster_path}",
+            "info", log=True
+        )
+
+    except Exception as e:
+        await message.reply_text(f"Error: {str(e)}")
+        await rep.report(f"/setchannel error: {format_exc()}", "error", log=True) 
 
 # ── /removeposter ─────────────────────────────────────────────────────────────
 @bot.on_message(filters.command("removeposter") & filters.user(Var.ADMINS))
