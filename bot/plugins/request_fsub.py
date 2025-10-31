@@ -121,9 +121,9 @@ async def add_force_sub(client: Client, message: Message):
 
         await db.add_channel(channel_id)
         return await temp.edit(
-            f"<b>✅ Force-sub channel added successfully!</b>\n\n"
-            f"<b>Name:</b> <a href='{link}'>{chat.title}</a>\n"
-            f"<b>ID:</b> <code>{channel_id}</code>",
+            f"<blockquote><b>✅ Force-sub channel added successfully!</b></blockquote>\n\n"
+            f"<blockquote><b>Name:</b> <a href='{link}'>{chat.title}</a>\n"
+            f"<b>ID:</b> <code>{channel_id}</code></blockquote>",
             disable_web_page_preview=True
         )
 
@@ -172,12 +172,12 @@ async def list_force_sub_channels(client: Client, message: Message):
     if not channels:
         return await temp.edit("<b>❌ No force-sub channels found.</b>")
 
-    result = "<b>⚡ Force-sub Channels:</b>\n\n"
+    result = "<blockquote><b>⚡ Force-sub Channels:</b></blockquote>\n\n"
     for ch_id in channels:
         try:
             chat = await client.get_chat(ch_id)
             link = chat.invite_link or await client.export_chat_invite_link(chat.id)
-            result += f"<b>•</b> <a href='{link}'>{chat.title}</a> [<code>{ch_id}</code>]\n"
+            result += f"<b>•<blockquote></b> <a href='{link}'>{chat.title}</a> [<code>{ch_id}</code>]</blockquote>\n"
         except Exception as e:
             logger.error(f"Error fetching chat {ch_id}: {e}")
             result += f"<b>•</b> <code>{ch_id}</code> — <i>Unavailable</i>\n"
