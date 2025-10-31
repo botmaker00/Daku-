@@ -33,8 +33,9 @@ def handle_logs(func):
 
 async def sync_to_async(func, *args, wait=True, **kwargs):
     pfunc = partial(func, *args, **kwargs)
-    future = bot_loop.run_in_executor(ThreadPoolExecutor(max_workers=cpu_count() * 10), pfunc)
+    future = bot_loop.run_in_executor(ThreadPoolExecutor(max_workers=cpu_count() * 125), pfunc)
     return await future if wait else future
+    
 
 def new_task(func):
     @wraps(func)
@@ -42,45 +43,16 @@ def new_task(func):
         return bot_loop.create_task(func(*args, **kwargs))
     return wrapper
 
-async def getfeed(link, index=0, max_retries=3, timeout=10):
-    retry_delay = 2
-    for attempt in range(max_retries):
-        try:
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-                'Accept': 'application/rss+xml, application/xml, text/xml'
-            }
-            feed = await wait_for(
-                sync_to_async(
-                    lambda: feedparse(link, 
-                                    agent=headers['User-Agent'],
-                                    request_headers=headers)
-                ),
-                timeout=timeout
-            )
-            if feed and feed.entries:
-                return feed.entries[index]
-            LOGS.error(f"No entries found for {link}")
-            return None
-        except TimeoutError:
-            LOGS.error(f"Timeout after {timeout}s for {link}")
-            if attempt < max_retries - 1:
-                await asleep(retry_delay)
-                retry_delay *= 2
-                continue
-            return None
-        except IndexError:
-            LOGS.error(f"IndexError for {link}: No entry at index {index}")
-            return None
-        except Exception as e:
-            LOGS.error(f"Attempt {attempt + 1} failed for {link}: {str(e)}")
-            if attempt < max_retries - 1:
-                await asleep(retry_delay)
-                retry_delay *= 2
-                continue
-            LOGS.error(format_exc())
-            return None
-
+async def getfeed(link, index=0):
+    try:
+        feed = await sync_to_async(feedparse, link)
+        return feed.entries[index]
+    except IndexError:
+        return None
+    except Exception as e:
+        LOGS.error(format_exc())
+        return None
+        
 @handle_logs
 async def aio_urldownload(link):
     async with ClientSession() as sess:
