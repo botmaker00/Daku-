@@ -284,12 +284,15 @@ async def get_animes(name, torrent, force=False):
                 return
             await rep.report(f"New Anime Torrent Found!\n\n{name}", "info", log=True)
             anime_name = name
-            photo_url = None
-            if Var.ANIME in anime_name:
-                photo_url = Var.CUSTOM_BANNER
-            else:
-                photo_url = await ani_info.get_poster()
             
+            # Use custom poster if available, otherwise fetch from Anilist
+            photo_url = await db.get_custom_poster(ani_id)
+            if not photo_url or not ospath.exists(photo_url):
+                if Var.ANIME in anime_name:
+                    photo_url = Var.CUSTOM_BANNER
+                else:
+                    photo_url = await ani_info.get_poster()
+
             specific_channel_id = await db.get_anime_channel(ani_id)
             main_caption = await ani_info.get_caption()
             
