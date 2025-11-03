@@ -234,6 +234,7 @@ class AniLister:
         await rep.report(f"Failed to fetch AniList ID for {name or mal_id}", "error")
         return None
 
+
 class TextEditor:
     def __init__(self, name):
         self.__name = name
@@ -273,19 +274,19 @@ class TextEditor:
         # 1. Check for a custom poster in the database
         anime_name_from_pdata = (self.pdata or {}).get("anime_title")
         if anime_name_from_pdata:
-            custom_poster = await db.get_anime_poster(anime_name_from_pdata)
+            custom_poster = await get_anime_poster(anime_name_from_pdata)
             if custom_poster:
                 # It's a file_id stored from the /setposter command
                 return custom_poster
 
         # 2. Fallback to AniList poster
-        anime_id = await self.get_id()
-        if anime_id:
+        anime_id = self.adata.get("id")
+        if anime_id and str(anime_id).isdigit():
             return f"https://img.anili.st/media/{anime_id}"
         
         # 3. Final fallback
-        return "https://i.ibb.co/9xqbNd8/20250521-223014.png"
-
+        return "https://envs.sh/YsH.jpg"
+    
     @handle_logs
     async def get_upname(self, qual=""):
         anime_name = self.pdata.get("anime_title")
