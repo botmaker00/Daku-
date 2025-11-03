@@ -33,6 +33,40 @@ btn_formatter = {
 os.makedirs("./downloads/posters", exist_ok=True)
 
 
+@bot.on_message(filters.command("getposter") & filters.user(Var.OWNER_ID))
+async def get_anime_poster_handler(client, message):
+    try:
+        args = message.text.split(None, 1)
+        # If no anime name is provided, list all anime with custom posters
+        if len(args) < 2:
+            poster_list = await db.list_all_anime_posters()
+            if not poster_list:
+                return await message.reply_text("🤷‍♂️ No anime have a custom poster set.")
+            
+            text = "🖼️ ᴀɴɪᴍᴇ ᴡɪᴛʜ ᴄᴜꜱᴛᴏᴍ ᴘᴏꜱᴛᴇʀꜱ :\n\n"
+            for anime in poster_list:
+                text += f"<b>• {anime}\n"
+            text += "\nᴛᴏ ꜱᴇᴇ ᴀ ꜱᴘᴇᴄɪꜰɪᴄ ᴘᴏꜱᴛᴇʀ ᴜꜱᴇ /getposter <anime name></b>"
+            return await message.reply_text(text)
+
+        # If an anime name is provided, fetch and show that specific poster
+        anime_name = args[1].strip()
+        poster_file_id = await db.get_anime_poster(anime_name)
+
+        if poster_file_id:
+            await client.send_photo(
+                chat_id=message.chat.id,
+                photo=poster_file_id,
+                caption=f"<b>🖼️ ᴛʜɪꜱ ɪꜱ ᴛʜᴇ ᴄᴜꜱᴛᴏᴍ ᴘᴏꜱᴛᴇʀ ꜰᴏʀ • {anime_name} •</b>"
+            )
+        else:
+            await message.reply_text(
+                f"<b>💀 ɴᴏ ᴄᴜꜱᴛᴏᴍ ᴘᴏꜱᴛᴇʀ ꜰᴏᴜɴᴅ ꜰᴏʀ • {anime_name} •</b>"
+            )
+
+    except Exception as e:
+        await message.reply_text(f"❌ An error occurred: {e}")
+
 # ── ADMIN COMMANDS ─────────────────────────────────────────────────────────────
 @bot.on_message(filters.command("setposter") & filters.user(Var.ADMINS))
 async def set_anime_poster_handler(client, message):
