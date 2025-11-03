@@ -83,7 +83,6 @@ async def set_channel(client, message: Message):
             await message.reply_text(
                 "<u>Usage</u>:\n"
                 "<blockquote expandable>/setchannel &lt;anime_name&gt; &lt;channel_id&gt;\n"
-                "Reply with an image to set a custom poster.</blockquote>"
             )
             return
 
@@ -284,41 +283,82 @@ async def get_animes(name, torrent, force=False):
                 return
             await rep.report(f"New Anime Torrent Found!\n\n{name}", "info", log=True)
             anime_name = name
+            photo_url = None
+            if Var.ANIME in anime_name:
+                photo_url = Var.CUSTOM_BANNER
+            else:
+                photo_url = await ani_info.get_poster()
             
-            # Use custom poster if available, otherwise fetch from Anilist
-            photo_url = await db.get_custom_poster(ani_id)
-            if not photo_url or not ospath.exists(photo_url):
-                if Var.ANIME in anime_name:
-                    photo_url = Var.CUSTOM_BANNER
-                else:
-                    photo_url = await ani_info.get_poster()
-
             specific_channel_id = await db.get_anime_channel(ani_id)
             main_caption = await ani_info.get_caption()
             
+            # Send to main channel
+            if photo_url and ospath.exists(photo_url):
+                with open(photo_url, 'rb') as photo_file:
+                    main_post_msg = await bot.send_photo(
+                        Var.MAIN_CHANNEL,
+                        photo=photo_file,
+                        caption=main_caption
+                    )
+            else:
+                main_post_msg = await bot.send_photo(
+                    Var.MAIN_CHANNEL,
+                    photo=photo_url or "https://envs.sh/YsH.jpg",
+                    caption=main_caption
+                )
+            
+            # Send to specific channel if mapped
+            specific_post_msg = None
+            if specific_channel_id:
+                try:
+                    if photo_url and ospath.exists(photo_url):
+                        with open(photo_url, 'rb') as photo_file:
+                            specific_post_msg = await bot.send_photo(
+                                specific_channel_id,
+                                photo=photo_file,
+                                caption=main_caption
+                            )
+                    else:
+                        specific_post_msg = await bot.send_photo(
+                            specific_channel_id,
+                            photo=photo_url or "https://envs.sh/YsH.jpg",
+                            caption=main_caption
+                        )
+                except Exception as e:
+                    await rep.report(f"Failed to send to specific channel {specific_channel_id} for {name}: {str(e)}", "error", log=True)
+            
             await asleep(1.5)
-            stat_msg = await sendMessage(Var.LOG_CHANNEL, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Dᴏᴡɴʟᴏᴀᴅɪɴɢ....</i></blockquote>")
+            stat_msg = await sendMessage(Var.MAIN_CHANNEL, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Dᴏᴡɴʟᴏᴀᴅɪɴɢ....</i></blockquote>")
             dl = await TorDownloader("./downloads").download(torrent, name)
             if not dl or not ospath.exists(dl):
                 await rep.report(f"File Download Incomplete, Try Again", "error", log=True)
                 await stat_msg.delete()
                 return
             
+            post_id = main_post_msg.id
             ffEvent = Event()
-            ff_queued[name] = ffEvent
+            ff_queued[post_id] = ffEvent
             if ffLock.locked():
                 await editMessage(stat_msg, f"<blockquote>‣ <b>Aɴɪᴍᴇ Nᴀᴍᴇ :</b> <b><i>{name}</i></b></blockquote>\n\n<blockquote><i>Qᴜᴇᴜᴇᴅ ᴛᴏ Eɴᴄᴏᴅᴇ...</i></blockquote>")
                 await rep.report("Aᴅᴅᴇᴅ Tᴀsᴋ ᴛᴏ Qᴜᴇᴜᴇ...", "info", log=True)
-            await ffQueue.put(name)
+            await ffQueue.put(post_id)
             await ffEvent.wait()
             await ffLock.acquire()
             
             main_btns = []
             specific_btns = []
             
-            main_post_msg = None
-            specific_post_msg = None
-            post_id = None
+            # Initialize main channel buttons with Join Channel and Watch if specific channel exists
+            if specific_channel_id:
+                try:
+                    channel_invite = await bot.export_chat_invite_link(specific_channel_id)
+                    main_btns.append([
+                        InlineKeyboardButton("• ᴊᴏɪɴ ᴄʜᴀɴɴᴇʟ •", url=channel_invite),
+                        InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id if specific_post_msg else 0}")
+                    ])
+                    await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
+                except Exception as e:
+                    await rep.report(f"Failed to get invite link for channel {specific_channel_id}: {str(e)}", "warning", log=True)
             
             # === ENCODING & UPLOAD LOOP WITH 3 BUTTONS PER ROW ===
             for qual in Var.QUALS:
@@ -351,54 +391,6 @@ async def get_animes(name, torrent, force=False):
                 msg_id = msg.id
                 link = f"https://telegram.me/{(await bot.get_me()).username}?start={await encode('get-'+str(msg_id * abs(Var.FILE_STORE)))}"
                 
-                if main_post_msg is None:
-                    # Send to main channel
-                    if photo_url and ospath.exists(photo_url):
-                        with open(photo_url, 'rb') as photo_file:
-                            main_post_msg = await bot.send_photo(
-                                Var.MAIN_CHANNEL,
-                                photo=photo_file,
-                                caption=main_caption
-                            )
-                    else:
-                        main_post_msg = await bot.send_photo(
-                            Var.MAIN_CHANNEL,
-                            photo=photo_url or "https://envs.sh/YsH.jpg",
-                            caption=main_caption
-                        )
-                    post_id = main_post_msg.id
-
-                    # Send to specific channel if mapped
-                    if specific_channel_id:
-                        try:
-                            if photo_url and ospath.exists(photo_url):
-                                with open(photo_url, 'rb') as photo_file:
-                                    specific_post_msg = await bot.send_photo(
-                                        specific_channel_id,
-                                        photo=photo_file,
-                                        caption=main_caption
-                                    )
-                            else:
-                                specific_post_msg = await bot.send_photo(
-                                    specific_channel_id,
-                                    photo=photo_url or "https://envs.sh/YsH.jpg",
-                                    caption=main_caption
-                                )
-                        except Exception as e:
-                            await rep.report(f"Failed to send to specific channel {specific_channel_id} for {name}: {str(e)}", "error", log=True)
-
-                    # Initialize main channel buttons with Join Channel and Watch if specific channel exists
-                    if specific_channel_id:
-                        try:
-                            channel_invite = await bot.export_chat_invite_link(specific_channel_id)
-                            main_btns.append([
-                                InlineKeyboardButton("• ᴊᴏɪɴ ᴄʜᴀɴɴᴇʟ •", url=channel_invite),
-                                InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id if specific_post_msg else 0}")
-                            ])
-                            await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
-                        except Exception as e:
-                            await rep.report(f"Failed to get invite link for channel {specific_channel_id}: {str(e)}", "warning", log=True)
-
                 # === ADD BUTTON: 3 PER ROW ===
                 qual_btn = InlineKeyboardButton(f"{btn_formatter[qual]}", url=link)
 
@@ -413,9 +405,8 @@ async def get_animes(name, torrent, force=False):
                     if specific_post_msg:
                         await editMessage(specific_post_msg, specific_post_msg.caption.html if specific_post_msg.caption else "", InlineKeyboardMarkup(specific_btns))
                         # Update main channel "Watch Anime" button
-                        if main_btns:
-                            main_btns[0][1] = InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id}")
-                            await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
+                        main_btns[0][1] = InlineKeyboardButton("• ᴡᴀᴛᴄʜ ᴀɴɪᴍᴇ •", url=f"https://t.me/c/{str(specific_channel_id)[4:]}/{specific_post_msg.id}")
+                        await editMessage(main_post_msg, main_post_msg.caption.html if main_post_msg.caption else "", InlineKeyboardMarkup(main_btns))
                 else:
                     # Add to main channel buttons
                     if not main_btns or len(main_btns[-1]) == 3:
