@@ -25,7 +25,7 @@ class Database:
         self.rqst_fsub_channel_data = self.__db['request_forcesub_channel']
         self.anime_channels = self.__db['anime_channels']  # Collection for anime-to-channel mappings
         self.settings = self.__db['settings']  # Collection for settings (e.g., sticker_id)
-        
+        self.anime_posters = self.__db['anime_posters']
         # Anime collection (named using BOT_TOKEN)
         self.__animes = self.__db[f"animes_{Var.BOT_TOKEN.split(':')[0]}"]
 
