@@ -33,7 +33,7 @@ btn_formatter = {
 os.makedirs("./downloads/posters", exist_ok=True)
 
 
-@bot.on_message(filters.command("getposter") & filters.user(Var.OWNER_ID))
+@bot.on_message(filters.command("getposter") & filters.user(Var.ADMINS))
 async def get_anime_poster_handler(client, message):
     try:
         args = message.text.split(None, 1)
@@ -87,7 +87,7 @@ async def set_anime_poster_handler(client, message):
     except Exception as e:
         await message.reply_text(f"❌ Error: {e}")
 
-@bot.on_message(filters.command("delposter") & filters.user(Var.OWNER_ID))
+@bot.on_message(filters.command("delposter") & filters.user(Var.ADMINS))
 async def delete_anime_poster_handler(client, message):
     try:
         args = message.text.split(None, 1)
