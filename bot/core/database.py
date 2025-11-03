@@ -7,6 +7,18 @@ from .reporter import rep
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
+def normalize_title(title: str) -> str:
+    # Lowercase
+    title = title.lower()
+    # Remove common suffixes (season 2, part 1, etc.)
+    title = re.sub(r'\b(season|part|chapter|s|p|vol|volume)\s*\d+', '', title)
+    title = re.sub(r'\b(s\d+|p\d+)\b', '', title)
+    # Remove non-alphanumeric characters
+    title = re.sub(r'[^a-z0-9]', '', title)
+    return title.strip()
+
+
+
 class Database:
     def __init__(self, uri=Var.DB_URI, database_name=Var.DB_NAME):
         """Initialize MongoDB connection with a single URI and database name."""
