@@ -269,10 +269,21 @@ class TextEditor:
 
     @handle_logs
     async def get_poster(self):
-        anime_id = self.adata.get("id")
-        if anime_id and str(anime_id).isdigit():
+        # 1. Check for a custom poster in the database
+        anime_name_from_pdata = (self.pdata or {}).get("anime_title")
+        if anime_name_from_pdata:
+            custom_poster = await db.get_anime_poster(anime_name_from_pdata)
+            if custom_poster:
+                # It's a file_id stored from the /setposter command
+                return custom_poster
+
+        # 2. Fallback to AniList poster
+        anime_id = await self.get_id()
+        if anime_id:
             return f"https://img.anili.st/media/{anime_id}"
-        return "https://envs.sh/YsH.jpg"
+        
+        # 3. Final fallback
+        return "https://i.ibb.co/9xqbNd8/20250521-223014.png"
 
     @handle_logs
     async def get_upname(self, qual=""):
