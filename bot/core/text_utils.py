@@ -274,7 +274,7 @@ class TextEditor:
         # 1. Check for a custom poster in the database
         anime_name_from_pdata = (self.pdata or {}).get("anime_title")
         if anime_name_from_pdata:
-            custom_poster = await get_anime_poster(anime_name_from_pdata)
+            custom_poster = await db.get_anime_poster(anime_name_from_pdata)
             if custom_poster:
                 # It's a file_id stored from the /setposter command
                 return custom_poster
