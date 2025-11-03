@@ -2,7 +2,7 @@ from calendar import month_name
 from datetime import datetime
 from random import choice
 from asyncio import sleep as asleep
-from .database import get_anime_poster
+from .database import db     
 from aiohttp import ClientSession
 import xml.etree.ElementTree as ET
 from anitopy import parse
