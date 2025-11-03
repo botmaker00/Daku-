@@ -270,6 +270,25 @@ class Database:
         except Exception as e:
             await rep.report(f"set_sticker error: {e}", "error", log=True)
 
+    async def set_anime_poster(self, anime_name: str, poster_id: str):
+        await self.anime_posters.update_one(
+            {"_id": normalize_title(anime_name)},
+            {"$set": {"original": anime_name, "poster": poster_id}},
+            upsert=True
+        )
+
+    async def get_anime_poster(self, anime_name: str):
+        doc = await self.anime_posters.find_one({"_id": normalize_title(anime_name)})
+        return doc.get("poster") if doc else None
+
+    async def delete_anime_poster(self, anime_name: str):
+        await self.anime_posters.delete_one({"_id": normalize_title(anime_name)})
+
+    async def list_all_anime_posters(self):
+        """Returns a list of anime names that have a custom poster."""
+        docs = await self.anime_posters.find().to_list(length=None)
+        return [doc["original"] for doc in docs if "original" in doc]
+
     async def get_sticker(self) -> str | None:
         try:
             doc = await self.settings.find_one({'key': 'sticker_id'})
