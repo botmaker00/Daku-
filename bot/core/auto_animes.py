@@ -417,6 +417,14 @@ async def get_animes(name, torrent, force=False):
                 
                 if not main_post_msg:
                     photo_url = await ani_info.get_poster()
+                    # Try to get the custom poster first
+                    anime_title_from_parser = ani_info.pdata.get("anime_title")
+                    photo_url = await db.get_anime_poster(anime_title_from_parser)
+
+                    # If no custom poster, fall back to the anilist poster
+                    if not photo_url:
+                        photo_url = await ani_info.get_poster()
+                        
                     specific_channel_id = await db.get_anime_channel(ani_id)
                     main_caption = await ani_info.get_caption()
 
