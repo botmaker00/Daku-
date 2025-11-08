@@ -122,6 +122,10 @@ async def start_msg(client: Client, message: Message):
     user_id = message.from_user.id
     from_user = message.from_user
 
+     # Add user to database if not already present
+    if not await db.present_user(user_id):
+        await db.add_user(user_id)
+
     # Check if user is banned
     banned_users = await db.get_ban_users()
     if user_id in banned_users:
