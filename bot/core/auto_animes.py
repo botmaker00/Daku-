@@ -332,7 +332,7 @@ async def fetch_animes():
 
         # Filter out None and exceptions, then create anime processing tasks
         anime_tasks = [
-            bot_loop.create_task(get_animes(info.title, info.link))
+            asyncio.to_thread(get_animes, info.title, info.link)
             for info in new_items
             if info and not isinstance(info, Exception)
         ]
