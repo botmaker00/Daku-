@@ -31,7 +31,7 @@ class TorDownloader:
 
     async def _monitored_download(self, mode: str, data: str, name: str = None) -> str | None:
         try:
-            ttorp = await asyncio.to_thread(TorrentDownloader, data, self._downdir)
+            torp = await asyncio.to_thread(TorrentDownloader, data, self._downdir)
             task = asyncio.create_task(torp.start_download())
 
             last_checked = time.time()
