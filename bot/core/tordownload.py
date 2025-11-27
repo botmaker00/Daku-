@@ -4,7 +4,7 @@ from os import path as ospath
 from aiofiles import open as aiopen
 from aiofiles.os import path as aiopath, remove as aioremove
 from aiohttp import ClientSession
-from torrentp import TorrentDownloader
+import libtorrent as lt
 from config import LOGS
 from bot.core.func_utils import handle_logs
 from pathlib import Path
@@ -30,31 +30,58 @@ class TorDownloader:
             return None
 
     async def _monitored_download(self, mode: str, data: str, name: str = None) -> str | None:
+        ses = None
         try:
-            torp = await asyncio.to_thread(TorrentDownloader, data, self._downdir)
-            task = asyncio.create_task(torp.start_download())
+            # Run blocking libtorrent setup in a thread
+            def setup_torrent():
+                nonlocal ses
+                ses = lt.session()
+                ses.listen_on(0, 0)
 
+                if mode == "magnet":
+                    params = lt.parse_magnet_uri(data)
+                else:
+                    info = lt.torrent_info(data)
+                    params = lt.add_torrent_params()
+                    params.ti = info
+                    params.save_path = self._downdir
+
+                params.save_path = self._downdir
+                handle = ses.add_torrent(params)
+                return ses, handle
+
+            ses, handle = await asyncio.to_thread(setup_torrent)
+
+            LOGS.info(f"[TorDownloader] Downloading {name or 'unknown'}...")
+
+            # Wait for metadata (non-blocking)
+            start_time = time.time()
+            while not handle.status().has_metadata:
+                if time.time() - start_time > 60:  # Timeout for metadata
+                    LOGS.error("[TorDownloader] Metadata timeout.")
+                    return None
+                await asyncio.sleep(1)
+
+            # Wait for download to complete
             last_checked = time.time()
             max_idle = 600  # 10 minutes
-            check_interval = 30
 
-            while not task.done():
-                await asyncio.sleep(check_interval)
+            while not handle.status().is_seeding:
+                s = handle.status()
 
-                # NOTE: Adjust this if torrentp supports a better way to track progress.
-                if hasattr(torp, 'progress') and torp.progress < 1:
-                    if time.time() - last_checked > max_idle:
-                        task.cancel()
+                # Check progress / idle
+                if s.download_rate == 0 and s.progress < 1.0:
+                     if time.time() - last_checked > max_idle:
                         LOGS.error("[TorDownloader] Dead torrent — no progress for 10 mins.")
                         return None
                 else:
                     last_checked = time.time()
 
-            await task
-            return ospath.join(self._downdir, name or torp._torrent_info._info.name())
-        except asyncio.CancelledError:
-            LOGS.warning("[TorDownloader] Download cancelled due to inactivity.")
-            return None
+                await asyncio.sleep(5) # Check every 5 seconds
+
+            LOGS.info(f"[TorDownloader] Download completed: {handle.status().name}")
+            return ospath.join(self._downdir, name or handle.status().name)
+
         except Exception as e:
             LOGS.error(f"[TorDownloader] Monitored download failed: {e}")
             return None

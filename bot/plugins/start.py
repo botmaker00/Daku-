@@ -144,6 +144,9 @@ async def start_msg(client: Client, message: Message):
     txtargs = message.text.split()
     temp = await sendMessage(message, "<b>Pʟᴇᴀsᴇ ᴡᴀɪᴛ</b>")
 
+    if isinstance(temp, str):
+        return
+
     if len(txtargs) <= 1:
         await temp.delete()
         reply_markup = InlineKeyboardMarkup(
@@ -206,9 +209,13 @@ async def start_msg(client: Client, message: Message):
                 caption = (botmaker.CUSTOM_CAPTION.format(filename=msg.document.file_name) if bool(botmaker.CUSTOM_CAPTION) and bool(msg.document)
                            else ("" if not msg.caption else msg.caption.html))
                 reply_markup = msg.reply_markup if not Var.DISABLE_CHANNEL_BUTTON else None
-                nmsg = await msg.copy(message.chat.id, caption=caption, parse_mode=ParseMode.HTML, reply_markup=reply_markup, protect_content=Var.PROTECT_CONTENT)
-                botmaker_msgs.append(nmsg)
-                await temp.delete()
+                try:
+                    nmsg = await msg.copy(message.chat.id, caption=caption, parse_mode=ParseMode.HTML, reply_markup=reply_markup, protect_content=Var.PROTECT_CONTENT)
+                    botmaker_msgs.append(nmsg)
+                    await temp.delete()
+                except UserIsBlocked:
+                    logger.warning(f"User {user_id} blocked the bot during file copy.")
+                    return
                 if Var.FILE_AUTO_DELETE > 0:
                     notification_msg = await message.reply(
                         f"<b>Tʜɪs Fɪʟᴇ ᴡɪʟʟ ʙᴇ Dᴇʟᴇᴛᴇᴅ ɪɴ {get_exp_time(Var.FILE_AUTO_DELETE)}. Pʟᴇᴀsᴇ sᴀᴠᴇ ᴏʀ ғᴏʀᴡᴀʀᴅ ɪᴛ ᴛᴏ ʏᴏᴜʀ sᴀᴠᴇᴅ ᴍᴇssᴀɢᴇs ʙᴇғᴏʀᴇ ɪᴛ ɢᴇᴛs Dᴇʟᴇᴛᴇᴅ.</b>"
@@ -242,6 +249,9 @@ async def start_msg(client: Client, message: Message):
                             copied_msg = await msg.copy(chat_id=message.from_user.id, caption=caption, parse_mode=ParseMode.HTML,
                                                         reply_markup=reply_markup, protect_content=Var.PROTECT_CONTENT)
                             botmaker_msgs.append(copied_msg)
+                        except UserIsBlocked:
+                            logger.warning(f"User {user_id} blocked the bot during batch copy.")
+                            return
                         except FloodWait as e:
                             await asyncio.sleep(e.x)
                             copied_msg = await msg.copy(chat_id=message.from_user.id, caption=caption, parse_mode=ParseMode.HTML,
