@@ -1,4 +1,5 @@
 from calendar import month_name
+import asyncio
 from datetime import datetime
 from random import choice
 from asyncio import sleep as asleep
@@ -241,10 +242,12 @@ class TextEditor:
     def __init__(self, name):
         self.__name = name
         self.adata = {}
-        self.pdata = parse(name)
+        self.pdata = None
         self.anilister = AniLister(self.__name, datetime.now().year)
 
     async def load_anilist(self):
+        if not self.pdata:
+            self.pdata = await asyncio.to_thread(parse, self.__name)
         cache_names = set()
         for no_s, no_y in [(False, False), (False, True), (True, False), (True, True)]:
             ani_name = await self.parse_name(no_s, no_y)

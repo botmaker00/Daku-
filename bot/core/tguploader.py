@@ -1,4 +1,5 @@
-from time import time, sleep
+from time import time
+from asyncio import sleep as asleep
 from traceback import format_exc
 from math import floor
 from os import path as ospath
@@ -24,29 +25,32 @@ class TgUploader:
         self.__name = ospath.basename(path)
         self.__qual = qual
         try:
-            if Var.AS_DOC:
-                return await self.__client.send_document(chat_id=Var.FILE_STORE,
-                    document=path,
-                    thumb="thumb.jpg" if ospath.exists("thumb.jpg") else None,
-                    caption=f"<i>{self.__name}</i>",
-                    force_document=True,
-                    progress=self.progress_status
-                )
-            else:
-                return await self.__client.send_video(chat_id=Var.FILE_STORE,
-                    document=path,
-                    thumb="thumb.jpg" if ospath.exists("thumb.jpg") else None,
-                    caption=f"<i>{self.__name}</i>",
-                    progress=self.progress_status
-                )
-        except FloodWait as e:
-            sleep(e.value * 1.5)
-            return await upload(path, qual, thumbnail)
+            while True:
+                try:
+                    if Var.AS_DOC:
+                        return await self.__client.send_document(chat_id=Var.FILE_STORE,
+                            document=path,
+                            thumb="thumb.jpg" if ospath.exists("thumb.jpg") else None,
+                            caption=f"<i>{self.__name}</i>",
+                            force_document=True,
+                            progress=self.progress_status
+                        )
+                    else:
+                        return await self.__client.send_video(chat_id=Var.FILE_STORE,
+                            document=path,
+                            thumb="thumb.jpg" if ospath.exists("thumb.jpg") else None,
+                            caption=f"<i>{self.__name}</i>",
+                            progress=self.progress_status
+                        )
+                except FloodWait as e:
+                    await asleep(e.value * 1.5)
+                    continue
         except Exception as e:
             await rep.report(format_exc(), "error")
             raise e
         finally:
-            await aioremove(path)
+            if ospath.exists(path):
+                await aioremove(path)
 
     async def progress_status(self, current, total):
         if self.cancelled:
