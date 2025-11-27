@@ -5,7 +5,7 @@ from json import loads as jloads
 from re import findall
 from math import floor
 from os import path as ospath
-from time import time, sleep
+from time import time
 from traceback import format_exc
 from asyncio import sleep as asleep, create_subprocess_shell, wait_for, TimeoutError
 from asyncio.subprocess import PIPE
@@ -92,7 +92,7 @@ async def sendMessage(chat, text, buttons=None, get_error=False, **kwargs):
                                   reply_markup=buttons, **kwargs)
     except FloodWait as f:
         await rep.report(f, "warning")
-        sleep(f.value * 1.2)
+        await asleep(f.value * 1.2)
         return await sendMessage(chat, text, buttons, get_error, **kwargs)
     except ReplyMarkupInvalid:
         return await sendMessage(chat, text, None, get_error, **kwargs)
@@ -115,7 +115,7 @@ async def editMessage(msg, text, buttons=None, get_error=False, **kwargs):
         )
     except FloodWait as f:
         await rep.report(f, "warning")
-        sleep(f.value * 1.2)
+        await asleep(f.value * 1.2)
         return await editMessage(msg, text, buttons, get_error, **kwargs)
     except (MessageNotModified, MessageIdInvalid):
         pass

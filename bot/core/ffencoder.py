@@ -3,7 +3,7 @@ from math import floor
 from time import time
 from os import path as ospath
 from aiofiles import open as aiopen
-from aiofiles.os import remove as aioremove, rename as aiorename
+from aiofiles.os import remove as aioremove, rename as aiorename, path as aiopath
 from shlex import split as ssplit
 from asyncio import sleep as asleep, gather, create_subprocess_shell, create_task
 from asyncio.subprocess import PIPE
@@ -68,7 +68,7 @@ class FFEncoder:
             await asleep(8)
     
     async def start_encode(self):
-        if ospath.exists(self.__prog_file):
+        if await aiopath.exists(self.__prog_file):
             await aioremove(self.__prog_file)
     
         async with aiopen(self.__prog_file, 'w+'):
@@ -94,7 +94,7 @@ class FFEncoder:
             return
         
         if return_code == 0:
-            if ospath.exists(out_npath):
+            if await aiopath.exists(out_npath):
                 await aiorename(out_npath, self.out_path)
             return self.out_path
         else:
